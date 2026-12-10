@@ -1,0 +1,71 @@
+# Membuat file APK REWIRE 2 secara otomatis di server GitHub.
+# Berjalan setiap kali ada perubahan yang di-upload (push), atau dijalankan manual dari tab "Actions".
+name: Build APK REWIRE 2
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode proyek
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Siapkan Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install library & build game
+        run: |
+          npm ci
+          npm run build
+
+      - name: Buat proyek Android
+        run: |
+          npx cap add android
+          npx cap sync android
+          # kunci layar ke mode landscape
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+          # pakai kunci tanda tangan yang sama setiap build (supaya APK baru bisa menimpa yang lama)
+          mkdir -p ~/.android
+          cp signing/debug.keystore ~/.android/debug.keystore
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../REWIRE2.apk
+          ls -lh ../REWIRE2.apk
+
+      - name: Simpan APK (tab Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: REWIRE2.apk
+          path: REWIRE2.apk
+
+      - name: Terbitkan di halaman Releases (link download untuk teman)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: REWIRE 2 build ${{ github.run_number }}
+          body: |
+            Download **REWIRE2.apk** di bawah, lalu instal di HP Android.
+            (Izinkan "Instal dari sumber tidak dikenal" jika diminta.)
+
+            made by FvLL
+          files: REWIRE2.apk
